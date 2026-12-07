@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import JoinButton
 
 QtObject {
     component AppWindow: Window {
@@ -11,15 +12,12 @@ QtObject {
             anchors.centerIn: parent
             spacing: 16
 
-            Button {
-                text: qsTr("Join Room")
+            JoinButton{
+
+                
+                
             }
-            Button {
-                text: qsTr("Create Room")
-                onClicked: {
-                    _controller.foo();
-                }
-            }
+            
         }
     }
 

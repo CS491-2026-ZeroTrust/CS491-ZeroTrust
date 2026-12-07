@@ -27,8 +27,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("_controller"), &cnt);
     
-
-    const QUrl url(QStringLiteral("qrc:/qt/qml/ZeroTrust/qml/main.qml"));
+    const QUrl url(QStringLiteral("qrc:/qt/qml/ZeroTrust/main.qml"));
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
