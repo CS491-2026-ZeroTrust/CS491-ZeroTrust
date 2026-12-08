@@ -14,7 +14,8 @@ public:
         : QObject(parent)
     {}
 
-    Q_INVOKABLE void foo(){
+    Q_INVOKABLE void foo()
+    {
         std::cout << "Foo called." << std::endl;
     }
 };
@@ -24,9 +25,10 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
 
     Controller cnt;
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("_controller"), &cnt);
-    
+
     const QUrl url(QStringLiteral("qrc:/qt/qml/ZeroTrust/main.qml"));
     QObject::connect(
         &engine,

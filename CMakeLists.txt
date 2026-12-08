@@ -28,4 +28,5 @@ target_link_libraries(ZeroTrust
         Qt6::QuickControls2
         ZeroTrustQmlplugin
         join_buttonplugin
+        create_buttonplugin
 )

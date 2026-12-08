@@ -5,28 +5,28 @@ import CreateButton
 
 QtObject {
     component AppWindow: Window {
-        width: 640
-        height: 480
+        width: 680
+        height: 440
+        minimumWidth: 580
+        minimumHeight: 340
         visible: true
-        color: "#232730"
-        
+        color: "#181b20"
+
         Row {
             anchors.centerIn: parent
             spacing: 16
 
-            JoinButton{
-                onJoinRoomRequested: function(){
+            JoinButton {
+                onJoinRoomRequested: function() {
                     _controller.foo()
                 }
             }
 
-            CreateButton{
-                onJoinRoomRequested: function(){
+            CreateButton {
+                onCreateRoomRequested: function() {
                     _controller.foo()
                 }
             }
-            
-            
         }
     }
 
