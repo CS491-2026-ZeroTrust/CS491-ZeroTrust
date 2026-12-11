@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(ZeroTrust VERSION 1.0.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -22,6 +22,16 @@ qt_add_executable(ZeroTrust
 
 add_subdirectory(qml)
 
+find_package(Threads REQUIRED)
+add_library(asiolib INTERFACE)
+target_include_directories(asiolib INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/external/asio/asio/include")
+target_compile_definitions(asiolib INTERFACE ASIO_STANDALONE)
+target_link_libraries(asiolib INTERFACE Threads::Threads)
+
+if (WIN32)
+	target_link_libraries(asiolib INTERFACE ws2_32 mswsock)
+endif()
+
 target_link_libraries(ZeroTrust
     PRIVATE
         Qt6::Quick
@@ -30,3 +40,5 @@ target_link_libraries(ZeroTrust
         join_buttonplugin
         create_buttonplugin
 )
+
+target_link_libraries(ZeroTrust PRIVATE asiolib)
