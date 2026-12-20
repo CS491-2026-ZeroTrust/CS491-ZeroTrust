@@ -20,7 +20,7 @@ qt_add_executable(ZeroTrust
     src/main.cpp
 	src/NetworkManager.cpp
 )
-target_include_directories(ZeroTrust PRIVATE include)
+target_include_directories(ZeroTrust PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 add_subdirectory(qml)
 
 find_package(Threads REQUIRED)

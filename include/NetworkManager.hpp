@@ -82,10 +82,31 @@ private:
 
 class NetworkManager {
 public:
-	static constexpr std::size_t kMaxMessage = 16 * 1024 * 1024;
-	static constexpr std::size_t kMaxDatagram = 1200;
+	static constexpr std::size_t maxMessage = 16 * 1024 * 1024;
+	static constexpr std::size_t maxDatagram = 1200;
 
-	explicit NetworkManager();
+	struct Config {
+		UID self{}; // all zero = generate a random UID
+		std::string bind_address = "0.0.0.0"; // IPv4 only
+		std::uint16_t port = 47800; // used for BOTH udp and tcp; 0 = pick any
+		bool reuse_address = false; // SO_REUSEADDR on the udp socket
+		std::uint16_t multicast_port = 0; // destination port for group sends; 0 = same as `port`
+
+		std::string multicast_interface; // local IPv4 used for multicast, empty = OS default
+		unsigned multicast_hops = 1; // multicast TTL
+ 
+		std::chrono::milliseconds ping_interval{1000};
+		std::chrono::milliseconds peer_timeout{3500}; // peer considered offline
+		std::chrono::milliseconds connect_timeout{2000};
+		std::chrono::milliseconds ack_timeout{5000}; // waiting for ACK/NACK/THROTTLE once the message is fully written
+		std::chrono::milliseconds backoff_min{250}; // retry delay, doubles per consecutive failure
+		std::chrono::milliseconds backoff_max{10000};
+		std::size_t min_throughput = 64 * 1024; // bytes/s; extends the write timeout for big messages
+		std::uint32_t max_nack_retries = 5; // retries after NACK before giving up (Receipt.accepted=false); 0 = forever
+	};
+
+	NetworkManager(); // default config
+	explicit NetworkManager(const Config& config);
 	~NetworkManager();
 
 	// disable all operators
@@ -109,8 +130,30 @@ public:
 	template <class Rep = std::chrono::milliseconds::rep, class Period = std::milli>
 	void poll(std::chrono::duration<Rep, Period> wait = std::chrono::milliseconds{0});
 
-private:
+	const UID& self() const;
+	std::uint16_t port() const; 
 
+	// The only way to create a peer
+	// Map a UIDs to ip:port, counts as alive after its first packet.
+	bool add_peer(const UID& uid, const std::string& ipv4, std::uint16_t port);
+	bool peer_alive(const UID& uid) const;
+ 
+	// Either a udp multicast IP
+	bool set_multicast_group(MulticastId id, const std::string& group_ipv4);
+	// or a list of target peers
+	void set_multicast_members(MulticastId id, std::vector<UID> members);
+	void remove_multicast(MulticastId id);
+
+private:
+	struct Impl;
+	void poll_impl(std::chrono::nanoseconds wait);
+
+	std::shared_ptr<Impl> impl_ptr;
 };
+
+template <class Rep, class Period>
+void NetworkManager::poll(std::chrono::duration<Rep, Period> wait) {
+	poll_impl(std::chrono::duration_cast<std::chrono::nanoseconds>(wait));
+}
 
 #endif
