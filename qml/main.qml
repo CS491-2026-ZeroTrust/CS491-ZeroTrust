@@ -2,37 +2,68 @@ import QtQuick
 import QtQuick.Controls
 import JoinButton
 import CreateButton
+import ChatInterface
 
-QtObject {
-    component AppWindow: Window {
-        width: 680
-        height: 440
-        minimumWidth: 580
-        minimumHeight: 340
-        visible: true
-        color: "#181b20"
+ApplicationWindow {
+    id: win
 
-        Row {
-            anchors.centerIn: parent
-            spacing: 16
+    width: 920
+    height: 600
+    minimumWidth: 700
+    minimumHeight: 460
+    visible: true
+    title: qsTr("ZeroTrust")
+    color: appTheme.bg
 
-            JoinButton {
-                onJoinRoomRequested: function() {
-                    _controller.foo()
+    // Bound to the C++ Backend context property (`adapter/backend.h`) when injected.
+    readonly property var appBackend: (typeof backend !== "undefined" && backend !== null)
+                                      ? backend
+                                      : null
+
+    Theme {
+        id: appTheme
+        dark: true
+    }
+
+    StackView {
+        id: stack
+        anchors.fill: parent
+        initialItem: homePage
+    }
+
+    Component {
+        id: homePage
+
+        Rectangle {
+            color: appTheme.bg
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 16
+
+                JoinButton {
+                    onJoinRoomRequested: function() {
+                        if (typeof _controller !== "undefined" && _controller !== null) {
+                            _controller.foo()
+                        }
+                    }
                 }
-            }
 
-            CreateButton {
-                onCreateRoomRequested: function() {
-                    _controller.foo()
+                CreateButton {
+                    onCreateRoomRequested: function() {
+                        stack.push(chatRoomPage)
+                    }
                 }
             }
         }
     }
 
-    property AppWindow firstWindow: AppWindow {
-        title: qsTr("ZeroTrust")
-        x: 100
-        y: 100
+    Component {
+        id: chatRoomPage
+
+        ChatRoomView {
+            theme: appTheme
+            appBackend: win.appBackend
+        }
     }
 }

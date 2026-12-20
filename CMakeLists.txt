@@ -29,4 +29,5 @@ target_link_libraries(ZeroTrust
         ZeroTrustQmlplugin
         join_buttonplugin
         create_buttonplugin
+        chat_interfaceplugin
 )

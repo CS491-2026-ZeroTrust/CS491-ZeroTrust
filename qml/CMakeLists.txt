@@ -8,3 +8,4 @@ qt_add_qml_module(ZeroTrustQml
 
 add_subdirectory(JoinButton)
 add_subdirectory(CreateButton)
+add_subdirectory(ChatInterface)
