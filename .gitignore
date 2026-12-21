@@ -3,3 +3,4 @@ build
 skills
 .clangd
 *.qmlls.ini
+.qtcreator/
