@@ -9,6 +9,16 @@ const deliverables = [
         title: "Assessment of Innovation Form",
         date: "2026-10-23",
         path: "deliverables/ZeroTrust_Assessment_of_Innovation_Form_v4-signed.pdf"
+    },
+    {
+        title: "Project Specification Document",
+        date: "2026-11-23",
+        path: "deliverables/T2615_Project_Specification_Document.docx"
+    },
+    {
+        title: "Analysis and Requirements Report",
+        date: "2026-12-18",
+        path: "deliverables/T2615_Analysis_and_Requirements_Report.docx"
     }
 ];
 
