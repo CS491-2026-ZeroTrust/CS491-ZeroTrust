@@ -3,12 +3,14 @@
 This module simulates incremental transfer between two local file versions.
 It builds independently of the Qt application and networking code. The demo
 loads both versions into memory, verifies the reconstructed bytes and leaves
-the input files untouched. Each input is limited to 128 MiB.
+the input files untouched. The original sync_demo limits each input to
+128 MiB. The separate resume_demo writes a verified result to disk.
+Docker is optional and only used for building, testing and demonstrating.
 
 ## Run on Windows with Docker Desktop
 
 From the repository root in PowerShell, build once with Internet access.
-The image build compiles the Botan path and runs both test suites.
+The image build compiles the Botan path and runs all four test suites.
 
     docker build -t zerotrust-file-sync file_sync
     docker run --rm zerotrust-file-sync
@@ -18,6 +20,48 @@ The image build compiles the Botan path and runs both test suites.
 To compare two files in the current directory, mount it read-only.
 
     docker run --rm -v "${PWD}:/data:ro" zerotrust-file-sync /data/old.bin /data/new.bin
+
+## Recover across two disposable containers
+
+This is a local simulation. Start Docker Desktop and build the image as
+above. From the repository root create a fresh host directory in PowerShell.
+Keep the same directory for both commands. Each new demonstration needs a
+fresh directory because an existing result is never overwritten.
+
+    $data = Join-Path $PWD "file_sync\demo-data\$(New-Guid)"
+    New-Item -ItemType Directory -Path $data
+    Write-Output $data
+
+**Phase 1** creates deterministic 2 MiB original.bin and updated.bin inputs.
+The final argument limits newly received chunks. Set it to 3 to pause after
+three cache writes. A deliberate pause exits successfully.
+
+    docker run --rm -v "${data}:/data" --entrypoint /build/resume_demo zerotrust-file-sync /data /data/result.bin 3
+    Get-ChildItem "$data\cache"
+    Test-Path "$data\result.bin"
+
+Expect three files under cache and False for the output. The container has
+exited and been removed. The bind mount keeps the inputs and verified chunks
+on the host. If you reopen PowerShell, set $data to the path printed above.
+
+**Phase 2** starts a new container. Omit the limit to finish.
+
+    docker run --rm -v "${data}:/data" --entrypoint /build/resume_demo zerotrust-file-sync /data /data/result.bin
+    Get-FileHash "$data\*.bin" | Format-List
+
+The SHA-256 file hashes of result.bin and updated.bin should match. These
+whole-file hashes are distinct from the Merkle root printed by the demo.
+The tested fixture has 26 chunks and 2,097,152 bytes.
+
+| Run | From original | Verified cache hits | Newly received | Missing | Progress | Final root |
+|---|---:|---:|---:|---:|---:|---|
+| Pause | 12 | 0 | 3 | 11 | 57.7% | Pending |
+| Resume | 12 | 3 | 11 | 0 | 100% | Pass |
+
+Progress counts available distinct target hashes divided by all distinct
+target hashes. The displayed total chunk count includes repeated positions.
+A zero limit checks existing progress without fetching anything. If all
+chunks are already available, the demo completes immediately.
 
 ## Standalone CMake build
 
@@ -37,6 +81,8 @@ From the repository root run
     ./sync_demo
     ./sync_demo --large
     ./sync_demo OLD_FILE UPDATED_FILE
+    ./resume_demo run1 run1/result.bin 3
+    ./resume_demo run1 run1/result.bin
 
 With a multi-configuration Windows generator use ./Release/sync_demo.exe.
 Look for **Verified transfers enabled with Botan** during configuration
@@ -49,7 +95,7 @@ compiler and library architectures.
 If discovery fails, CMake warns and builds the original byte-comparison demo
 and chunking tests. To select that mode explicitly, add
 `-DFILE_SYNC_WITH_BOTAN=OFF` to the configure command. This mode has no
-cryptographic verification. The demo labels it accordingly.
+cryptographic verification or recovery executable. The demo labels it accordingly.
 
 ## Transfer format and verification
 
@@ -97,14 +143,40 @@ overhead are excluded. Tests also cover known digest and tree values,
 empty and identical files, reordered and repeated chunks, stale local data,
 corrupt or incomplete payloads and malformed manifests.
 
+## Recovery and publication
+
+- Use a private data directory and a separate output filename. The demo
+  reserves original.bin, updated.bin and cache for its own use. Existing
+  fixture files must match the deterministic inputs. The output parent must
+  already exist and support hard links.
+- ChunkCache stores each verified chunk under its lowercase SHA-256 digest.
+  It stages writes before renaming them into place. On restart it checks
+  file type, size and digest. Damaged bytes count as missing and are
+  replaced only after a valid replacement arrives. A directory blocking
+  a cache filename causes a safe write failure.
+- resumeTransfer rebuilds the manifests and calls the local sender only
+  for unique misses. Cached chunks are read and rechecked for integrity.
+  No transfer journal or running container is required.
+- reconstructVerified checks the reconstructed bytes. publishVerified
+  then writes a temporary file beside the destination, closes it, reads it
+  back and verifies its length and Merkle root. A hard link creates the
+  destination without overwriting another file. Normal exits clean up the
+  staging directory. A forced kill may leave unused staging directories.
+- The tests exercise corrupted and truncated chunks, repeated content,
+  empty files, zero limits, failed verification, input preservation,
+  refusal to overwrite and two separate CLI processes.
+
 ## Scope and next steps
 
 FR21–FR23 are demonstrated locally using Botan for NFR38. The sender
 manifest must come from a trusted source. A peer able to replace both
 the manifest and data can supply a consistent replacement.
 
-Next, define a bounded, authenticated manifest exchange and request chunks
-by digest. Persist verified chunks for resume (FR24), track a common version
-to preserve concurrent edits (FR25), and reconstruct to temporary storage
-before atomic publication after root verification (NFR13). This prototype
-does not publish files, communicate over a network or encrypt data.
+The local demo exercises restart recovery (FR24) and verified publication
+(NFR13). Data is held in memory during reconstruction. The plaintext cache
+has no eviction policy. Use a trusted directory with one writer. Power-loss
+durability and end-to-end network behaviour have not been tested.
+
+Next, authenticate the manifest and replace the local fetch callback with
+requests by digest over the networking layer. Test reconnection between
+devices and track a common version to preserve concurrent edits (FR25).

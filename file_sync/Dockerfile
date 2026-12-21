@@ -8,6 +8,6 @@ COPY src src
 COPY tests tests
 WORKDIR /build
 RUN cmake -S /src -B . -DCMAKE_BUILD_TYPE=Release && \
-    cmake --build . -j2 --target sync_demo chunking_tests manifest_tests && \
+    cmake --build . -j2 --target sync_demo resume_demo chunking_tests manifest_tests recovery_tests && \
     ctest --output-on-failure
 ENTRYPOINT ["/build/sync_demo"]
