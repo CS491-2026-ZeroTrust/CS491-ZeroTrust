@@ -16,6 +16,8 @@ QtObject {
     readonly property color hover: dark ? "#2b303a" : "#dde2e9"
     readonly property color live: "#4caf50"
     readonly property color off: "#7c858f"
+    readonly property color warn: dark ? "#e0a030" : "#c77c00"
+    readonly property color danger: dark ? "#ef5350" : "#d32f2f"
     readonly property color veil: "#80000000"
 
     readonly property string monoFamily: "monospace"

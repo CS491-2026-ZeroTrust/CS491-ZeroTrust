@@ -3,6 +3,7 @@ import QtQuick.Controls
 import JoinButton
 import CreateButton
 import ChatInterface
+import SyncFolder
 
 ApplicationWindow {
     id: win
@@ -64,6 +65,20 @@ ApplicationWindow {
         ChatRoomView {
             theme: appTheme
             appBackend: win.appBackend
+
+            onOpenSyncFolderRequested: function(isGroup, chatId, chatName) {
+                stack.push(syncFolderPage, { isGroup: isGroup, chatId: chatId, chatName: chatName })
+            }
+        }
+    }
+
+    Component {
+        id: syncFolderPage
+
+        SyncFolderView {
+            theme: appTheme
+            appBackend: win.appBackend
+            onBackRequested: stack.pop()
         }
     }
 }

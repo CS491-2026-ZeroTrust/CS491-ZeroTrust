@@ -30,4 +30,5 @@ target_link_libraries(ZeroTrust
         join_buttonplugin
         create_buttonplugin
         chat_interfaceplugin
+        sync_folderplugin
 )

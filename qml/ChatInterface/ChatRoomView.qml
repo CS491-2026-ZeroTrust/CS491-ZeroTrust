@@ -13,6 +13,8 @@ Item {
     property string selectedChatName: ""
     property bool selectedPeerOnline: false
 
+    signal openSyncFolderRequested(bool isGroup, string chatId, string chatName)
+
     readonly property string localDeviceName: {
 
         if (!appBackend)
@@ -134,6 +136,7 @@ Item {
         }
 
         onOpenSyncFolderRequested: function() {
+            chatRoom.openSyncFolderRequested(chatRoom.selectedIsGroup, chatRoom.selectedChatId, chatRoom.selectedChatName)
         }
     }
 
