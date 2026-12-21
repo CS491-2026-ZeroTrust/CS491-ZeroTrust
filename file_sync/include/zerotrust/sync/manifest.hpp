@@ -23,6 +23,7 @@ struct FileManifest {
 std::string hexDigest(const Digest& hash);
 Digest merkleRoot(const std::vector<ChunkInfo>& chunks);
 FileManifest makeManifest(std::string_view bytes, ChunkOptions options = {});
+void validateManifest(const FileManifest& file);
 bool verifyChunk(std::string_view bytes, const ChunkInfo& expected);
 
 struct MissingChunk {

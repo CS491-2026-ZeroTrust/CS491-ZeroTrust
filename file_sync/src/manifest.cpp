@@ -21,7 +21,9 @@ void appendDigest(std::string& bytes, const Digest& digest) {
     bytes.append(reinterpret_cast<const char*>(digest.data()), digest.size());
 }
 
-void validate(const FileManifest& file) {
+} // namespace
+
+void validateManifest(const FileManifest& file) {
     auto remaining = file.fileSize;
     for (const auto& chunk : file.chunks) {
         if (chunk.size == 0 || chunk.size > remaining)
@@ -31,7 +33,6 @@ void validate(const FileManifest& file) {
     if (remaining != 0 || merkleRoot(file.chunks) != file.root)
         throw std::invalid_argument("Manifest length or root mismatch");
 }
-} // namespace
 
 std::string hexDigest(const Digest& hash) {
     return Botan::hex_encode(hash.data(), hash.size(), false);
@@ -83,8 +84,8 @@ bool verifyChunk(std::string_view bytes, const ChunkInfo& expected) {
 
 std::vector<MissingChunk> missingChunks(const FileManifest& receiver,
                                         const FileManifest& sender) {
-    validate(receiver);
-    validate(sender);
+    validateManifest(receiver);
+    validateManifest(sender);
     std::map<Digest, std::size_t> known;
     auto remember = [&](const ChunkInfo& chunk) {
         const auto [it, added] = known.emplace(chunk.hash, chunk.size);

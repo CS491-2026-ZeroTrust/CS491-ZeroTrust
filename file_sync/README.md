@@ -10,7 +10,7 @@ Docker is optional and only used for building, testing and demonstrating.
 ## Run on Windows with Docker Desktop
 
 From the repository root in PowerShell, build once with Internet access.
-The image build compiles the Botan path and runs all four test suites.
+The image build compiles the Botan path and runs all five test suites.
 
     docker build -t zerotrust-file-sync file_sync
     docker run --rm zerotrust-file-sync
@@ -20,6 +20,47 @@ The image build compiles the Botan path and runs all four test suites.
 To compare two files in the current directory, mount it read-only.
 
     docker run --rm -v "${PWD}:/data:ro" zerotrust-file-sync /data/old.bin /data/new.bin
+
+## Detect and preserve concurrent changes (FR25)
+
+Run the local comparison demo in a fresh host directory from PowerShell.
+The inputs represent two edits to a shared meeting time. The demo prints
+five decisions and writes verified copies for the two conflicts.
+
+    $data = Join-Path $PWD "file_sync\demo-data\fr25-$(New-Guid)"
+    New-Item -ItemType Directory -Path $data
+    docker run --rm -v "${data}:/data" --entrypoint /build/conflict_demo zerotrust-file-sync /data
+    Get-ChildItem $data -File -Recurse
+    Get-Content "$data\different-edits\*.bin"
+    Get-Content "$data\delete-edit\left.deleted.txt"
+
+For real input files, pass the last shared file, left version, right
+version and a new conflict directory in that order. The following command
+reuses files from the example above and simulates a deletion on the right.
+
+    docker run --rm -v "${data}:/data" --entrypoint /build/conflict_demo zerotrust-file-sync /data/different-edits/base.bin /data/different-edits/left.bin --deleted /data/right-deletion
+
+Only the explicit argument `--deleted` indicates deletion. A missing or
+unreadable input is an error. Empty files are valid versions. Each input
+can be up to 128 MiB. Use a new output directory name for each conflict
+and an existing parent directory on a filesystem supporting hard links.
+
+| Left and right relative to the shared base | Decision |
+|---|---|
+| Neither changed | No action |
+| One changed, including deletion | Report the changed side |
+| Identical changes or both deleted | Already agree |
+| Different edits | Preserve base.bin, left.bin and right.bin |
+| Deletion versus edit | Preserve base.bin, the edited side and a side-specific .deleted.txt record with the base root |
+
+`compareVersions` validates the manifests and compares byte lengths and
+Merkle roots built from the ordered SHA-256 chunk hashes. Use the same
+chunking settings for all three snapshots. No clock comparison is needed.
+`checkAndPreserve` leaves all inputs alone and uses `publishVerified` for
+each conflict artifact. Existing conflict directories are refused. Each
+file is published individually, so an interrupted write can leave a partial
+directory. Retry with a fresh directory. Non-conflicting decisions are
+reported without applying edits or deleting files.
 
 ## Recover across two disposable containers
 
@@ -83,6 +124,8 @@ From the repository root run
     ./sync_demo OLD_FILE UPDATED_FILE
     ./resume_demo run1 run1/result.bin 3
     ./resume_demo run1 run1/result.bin
+    ./conflict_demo conflicts
+    ./conflict_demo BASE_FILE LEFT_FILE RIGHT_FILE NEW_CONFLICT_DIR
 
 With a multi-configuration Windows generator use ./Release/sync_demo.exe.
 Look for **Verified transfers enabled with Botan** during configuration
@@ -95,7 +138,7 @@ compiler and library architectures.
 If discovery fails, CMake warns and builds the original byte-comparison demo
 and chunking tests. To select that mode explicitly, add
 `-DFILE_SYNC_WITH_BOTAN=OFF` to the configure command. This mode has no
-cryptographic verification or recovery executable. The demo labels it accordingly.
+cryptographic verification, recovery or conflict executable. The demo labels it accordingly.
 
 ## Transfer format and verification
 
@@ -177,6 +220,8 @@ The local demo exercises restart recovery (FR24) and verified publication
 has no eviction policy. Use a trusted directory with one writer. Power-loss
 durability and end-to-end network behaviour have not been tested.
 
-Next, authenticate the manifest and replace the local fetch callback with
-requests by digest over the networking layer. Test reconnection between
-devices and track a common version to preserve concurrent edits (FR25).
+FR25 comparison assumes the caller supplies the correct last shared
+version and confirmed deletion state. Next, persist that common version
+per file and peer, authenticate exchanged manifests and deletion records,
+and run the comparison before applying incoming changes. Advance the
+shared version only after both peers confirm the same result.
