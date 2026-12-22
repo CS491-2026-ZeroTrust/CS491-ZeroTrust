@@ -9,6 +9,7 @@ qt_add_qml_module(chat_interface
         ChatView.qml
         AddPeerDialog.qml
         CreateGroupDialog.qml
+        PairingDialog.qml
     RESOURCES
         icons/user-plus.svg
         icons/group.svg

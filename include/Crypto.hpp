@@ -83,6 +83,7 @@ public:
 	const Bytes* find(const UID& uid) const; // nullptr = not paired
 	void add(View public_key);
 	void remove(const UID& uid);
+	std::vector<UID> peers() const;
 private:
 	void save() const;
 	std::string path_;

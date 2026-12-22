@@ -271,6 +271,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
 
                         text: peerItem.itemName
+                        textFormat: Text.PlainText
                         color: peerItem.isSelected ? sidebar.theme.acc : sidebar.theme.fg
                         font.pixelSize: 14
                         font.weight: peerItem.isSelected ? Font.DemiBold : Font.Normal

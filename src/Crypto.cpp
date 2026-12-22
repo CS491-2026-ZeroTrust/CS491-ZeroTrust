@@ -214,6 +214,12 @@ void TrustStore::remove(const UID& uid) {
 	if (keys_.erase(uid)) save();
 }
 
+std::vector<UID> TrustStore::peers() const {
+	std::vector<UID> out;
+	for (const auto& [uid, key] : keys_) out.push_back(uid);
+	return out;
+}
+
 void TrustStore::save() const {
 	std::ostringstream text;
 	for (const auto& [uid, key] : keys_) text << Botan::hex_encode(key) << '\n';

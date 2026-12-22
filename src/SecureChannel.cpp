@@ -222,6 +222,10 @@ void SecureChannel::confirm_pairing(bool codes_match) {
 	finish_if_both_accepted();
 }
 
+void SecureChannel::cancel_pairing() {
+	if (pairing_) end_pairing(false, true);
+}
+
 void SecureChannel::finish_if_both_accepted() {
 	if (!pairing_->we_accept || !pairing_->they_accept) return;
 	trust_.add(pairing_->peer_pk);

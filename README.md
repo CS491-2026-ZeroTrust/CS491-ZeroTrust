@@ -16,7 +16,7 @@ The project is in early development. Different parts live on different branches 
 
 | Branch | Contents |
 |---|---|
-| `main` | Qt/QML user interface prototype (chat, groups, folder sync screens). Uses sample data, not yet connected to a backend. |
+| `main` | Qt/QML application with peer discovery, pairing and encrypted one-to-one messaging. The group and folder sync screens are not yet connected to a backend. |
 | `network` | Networking layer (`NetworkManager`): peer discovery over UDP multicast and messaging over TCP, built on standalone Asio. |
 | `ansar/file-sync` | File synchronisation prototype: content-defined chunking, Merkle roots, resumable transfers and conflict detection, using Botan. |
 | `web` | Project web page and course reports (specification, analysis and requirements). |
@@ -62,6 +62,12 @@ cmake --build build
 Change `CMAKE_PREFIX_PATH` to where your Qt is installed. You can leave it out if Qt comes from your
 system packages.
 
+To try it with two peers on one machine, give the second one its own data directory:
+
+```bash
+./build/ZeroTrust --name second --data-dir /tmp/zerotrust-second
+```
+
 ### Option C: Command line on Windows (MinGW)
 
 Run this in PowerShell. Adjust the version numbers to match your Qt installation:
@@ -78,6 +84,7 @@ cmake --build build
 ```
 CMakeLists.txt          Top-level build file
 src/main.cpp            Application entry point; loads the QML UI
+src/Backend.cpp         Connects the QML UI to the secure messaging layer
 qml/
   main.qml              Main window and page navigation
   ChatInterface/        Chat screens: sidebar, conversation view, add-peer and create-group dialogs, theme

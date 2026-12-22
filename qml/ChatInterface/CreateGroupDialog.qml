@@ -202,6 +202,7 @@ Popup {
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: memberRow.itemName
+                        textFormat: Text.PlainText
                         color: dialog.theme.fg
                         font.pixelSize: 14
                         elide: Text.ElideRight

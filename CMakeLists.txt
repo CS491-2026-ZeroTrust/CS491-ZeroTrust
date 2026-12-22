@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2)
+find_package(Qt6 REQUIRED COMPONENTS Network Quick QuickControls2 Test)
 
 qt_standard_project_setup(REQUIRES 6.5)
 set(QT_QML_GENERATE_QMLLS_INI ON)
@@ -18,6 +18,8 @@ endif()
 
 qt_add_executable(ZeroTrust
     src/main.cpp
+	src/Backend.cpp
+	include/Backend.hpp
 	src/NetworkManager.cpp
 	src/SecureChannel.cpp
 	src/Crypto.cpp
@@ -39,6 +41,7 @@ endif()
 
 target_link_libraries(ZeroTrust
     PRIVATE
+        Qt6::Network
         Qt6::Quick
         Qt6::QuickControls2
         ZeroTrustQmlplugin
@@ -60,4 +63,3 @@ add_executable(nettest
 target_include_directories(nettest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(nettest PRIVATE botan::botan)
 target_link_libraries(nettest PRIVATE asiolib)
-

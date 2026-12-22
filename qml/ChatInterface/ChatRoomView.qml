@@ -15,6 +15,10 @@ Item {
 
     signal openSyncFolderRequested(bool isGroup, string chatId, string chatName)
 
+    function openAddPeer() {
+        addPeerDialog.open()
+    }
+
     readonly property string localDeviceName: {
 
         if (!appBackend)
@@ -86,7 +90,7 @@ Item {
             chatRoom.selectedPeerOnline = false
         }
 
-        onAddPeerClicked: addPeerDialog.open()
+        onAddPeerClicked: chatRoom.openAddPeer()
 
 
         onCreateGroupClicked: createGroupDialog.open()
@@ -144,15 +148,7 @@ Item {
         id: addPeerDialog
         
         theme: chatRoom.theme
-
-        onPeerAdded: function(name) {
-
-
-            
-            if (chatRoom.appBackend && typeof chatRoom.appBackend.addUser === "function") {
-                chatRoom.appBackend.addUser(name)
-            }
-        }
+        appBackend: chatRoom.appBackend
     }
 
     CreateGroupDialog {
@@ -166,7 +162,7 @@ Item {
         onGroupCreated: function(name, memberUids) {
 
             
-            if (chatRoom.appBackend) {
+            if (chatRoom.appBackend && typeof chatRoom.appBackend.createGroup === "function") {
 
 
                 

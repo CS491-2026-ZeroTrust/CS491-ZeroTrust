@@ -127,6 +127,7 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: syncView.chatName
+                textFormat: Text.PlainText
                 color: syncView.theme.fg
                 font.pixelSize: 14
                 font.weight: Font.DemiBold

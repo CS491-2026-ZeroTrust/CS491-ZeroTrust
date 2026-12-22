@@ -16,7 +16,7 @@ ApplicationWindow {
     title: qsTr("ZeroTrust")
     color: appTheme.bg
 
-    // Bound to the C++ Backend context property (`adapter/backend.h`) when injected.
+    // Bound to the C++ Backend context property (`include/Backend.hpp`) when injected.
     readonly property var appBackend: (typeof backend !== "undefined" && backend !== null)
                                       ? backend
                                       : null
@@ -32,21 +32,43 @@ ApplicationWindow {
         initialItem: homePage
     }
 
+    // Lives here because another device can start pairing while any page is open
+    PairingDialog {
+        theme: appTheme
+        appBackend: win.appBackend
+    }
+
     Component {
         id: homePage
 
         Rectangle {
             color: appTheme.bg
 
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: homeButtons.bottom
+                anchors.topMargin: 24
+                width: parent.width - 80
+                visible: !homeButtons.enabled
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("ZeroTrust could not start: %1").arg(win.appBackend ? win.appBackend.startupError : "")
+                color: appTheme.danger
+                font.pixelSize: 13
+            }
+
             Row {
+                id: homeButtons
                 anchors.centerIn: parent
                 spacing: 16
+                enabled: !win.appBackend || win.appBackend.startupError.length === 0
+                opacity: enabled ? 1.0 : 0.35
 
                 JoinButton {
                     onJoinRoomRequested: function() {
-                        if (typeof _controller !== "undefined" && _controller !== null) {
-                            _controller.foo()
-                        }
+                        stack.push(chatRoomPage)
+                        stack.currentItem.openAddPeer()
                     }
                 }
 

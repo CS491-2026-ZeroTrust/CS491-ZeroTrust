@@ -23,7 +23,9 @@ public:
 	// pairing (once per peer, one at a time)
 	bool start_pairing(const UID& peer);      // peer must have been discovered
 	void confirm_pairing(bool codes_match);   // call after on_code, on BOTH devices
+	void cancel_pairing();                    // give up at any stage; on_paired reports false
 	bool is_paired(const UID& peer) const { return trust_.find(peer) != nullptr; }
+	std::vector<UID> paired_peers() const { return trust_.peers(); }
 	void unpair(const UID& peer);
 
 	// messaging (paired peers only) 

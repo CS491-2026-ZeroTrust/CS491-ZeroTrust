@@ -84,6 +84,7 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: chatView.chatName
+                textFormat: Text.PlainText
                 color: chatView.theme.fg
                 font.pixelSize: 14
 
@@ -194,6 +195,10 @@ Rectangle {
 
 
                                                         readonly property bool showSender: chatView.isGroup && !isMine && senderLabelText.length > 0
+                readonly property string status: model.status !== undefined ? String(model.status) : ""
+                readonly property string statusLabel: status === "sending" ? qsTr("Sending…")
+                                                    : status === "delivered" ? qsTr("Delivered")
+                                                    : status === "failed" ? qsTr("Not delivered") : ""
                 readonly property real maxBubbleWidth: Math.max(160, width * 0.70)
 
 
@@ -205,6 +210,7 @@ Rectangle {
                     width: Math.min(
                                Math.max(
                                    senderText.visible ? senderText.implicitWidth : 0,
+                                   statusText.implicitWidth,
                                    measureText.implicitWidth
                                ) + 24,
                                bubbleRow.maxBubbleWidth
@@ -229,6 +235,7 @@ Rectangle {
                         visible: false
 
                         text: bubbleRow.msgText
+                        textFormat: Text.PlainText
                         font.pixelSize: 14
                     }
 
@@ -252,6 +259,7 @@ Rectangle {
                             id: senderText
                             visible: bubbleRow.showSender
                             text: bubbleRow.senderLabelText
+                            textFormat: Text.PlainText
                             color: chatView.theme.mute
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
@@ -260,6 +268,7 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: bubbleRow.msgText
+                            textFormat: Text.PlainText
 
 
 
@@ -268,6 +277,17 @@ Rectangle {
 
                             lineHeight: 1.35
                             wrapMode: Text.Wrap
+                        }
+
+                        Text {
+                            id: statusText
+                            anchors.right: parent.right
+                            visible: text.length > 0
+                            text: bubbleRow.statusLabel
+                            color: chatView.theme.onAccent
+                            opacity: 0.8
+                            font.pixelSize: 11
+                            font.weight: bubbleRow.status === "failed" ? Font.DemiBold : Font.Normal
                         }
                     }
                 }
