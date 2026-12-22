@@ -11,6 +11,15 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <cstring>
+#include <future>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <variant>
 
 namespace {
 
@@ -33,6 +42,7 @@ struct UidHash {
 //         DATAGRAM: 		to (32) | channel (2) | payload
 //         MCAST_GROUP: 	mid (2) | channel (2) | payload
 //         MCAST_FANOUT: 	to (32) | mid (2) | channel (2) | payload
+//         DISCOVER/HERE:	name
 //
 // TCP packet:
 //     40-byte header: len (32) | kind (1)
@@ -50,7 +60,9 @@ enum PacketKind : std::uint8_t {
 	udp_pong = 2,
 	udp_datagram = 3,
 	udp_mcast_group = 4,
-	udp_mcast_fanout = 5
+	udp_mcast_fanout = 5,
+	udp_discover = 6,
+	udp_here = 7
 };
 
 enum FrameKind : std::uint8_t {
@@ -58,6 +70,7 @@ enum FrameKind : std::uint8_t {
 	tcp_resp = 2
 };
 
+constexpr std::size_t maxName = 64;
 constexpr std::size_t maxFrame = NetworkManager::maxMessage + 256;
 
 // Writes integers big-endian
@@ -111,9 +124,9 @@ Writer begin_packet(std::vector<std::uint8_t>& buf, PacketKind kind, const UID& 
 	return w;
 }
 
-std::vector<std::uint8_t> make_resp_frame(std::uint64_t seq, Delivery::Result r) {
+std::vector<std::uint8_t> make_resp_frame(std::uint64_t seq, Delivery::Result r, std::span<const std::uint8_t> extra) {
 	std::vector<std::uint8_t> f;
-	Writer(f).u32(1 + 8 + 1).u8(tcp_resp).u64(seq).u8(static_cast<std::uint8_t>(r));
+	Writer(f).u32(static_cast<std::uint32_t>(1 + 8 + 1 + extra.size())).u8(tcp_resp).u64(seq).u8(static_cast<std::uint8_t>(r)).bytes(extra);
 	return f;
 }
 
@@ -259,12 +272,13 @@ void Session::send(std::vector<std::uint8_t> frame) {
 
 // CRTP
 struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
-	using Event = std::variant<Delivery, Receipt, Datagram>;
+	using Event = std::variant<Delivery, Receipt, Datagram, Discovered>;
 
 	// receiver-side de-duplication for one remote sender
 	struct Inbound {
 		bool has_acked = false;
 		std::uint64_t last_acked = 0;
+		std::vector<std::uint8_t> last_extra; // data sent with last ACK
 		std::set<std::uint64_t> pending;  // delivered to the app, not answered yet
 	};
 	struct Mcast {
@@ -295,7 +309,7 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 	std::function<void(Delivery)> on_msg;
 	std::function<void(const Receipt&)> on_rcpt;
 	std::function<void(const Datagram&)> on_dgram;
-
+	std::function<void(const Discovered&)> on_found;
 
 
 	explicit Impl(const Config& c)
@@ -403,6 +417,13 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 		send_packet(to, b);
 	}
 
+	std::vector<std::uint8_t> discovery_packet(PacketKind kind) const {
+		std::vector<std::uint8_t> b;
+		const auto* name = reinterpret_cast<const std::uint8_t*>(cfg.name.data());
+		begin_packet(b, kind, self).bytes({name, std::min(cfg.name.size(), maxName)});
+		return b;
+	}
+
 	asio::awaitable<void> heartbeat_loop() {
 		asio::steady_timer timer(io);
 		while (!stopping) {
@@ -488,6 +509,18 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 			push_event(Datagram{from, mid, channel, std::vector<std::uint8_t>(d.begin(), d.end())});
 			break;
 		}
+		case udp_discover:
+			if (kind == udp_discover) {
+				if (!cfg.discoverable) return;
+				send_packet(src, discovery_packet(udp_here));
+			}
+			// mind the fall-through here!
+		case udp_here: {
+			auto name = r.rest();
+			name = name.first(std::min(name.size(), maxName));
+			push_event(Discovered{from, src.address().to_string(), src.port(), std::string(name.begin(), name.end())});
+			break;
+		}
 		default:
 			break;
 		}
@@ -555,8 +588,8 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 		return {p.alive, p.ep};
 	}
 
-	void finish(Peer& p, bool accepted) {
-		Receipt r{MessageId{self, p.queue.front().seq}, p.uid, accepted};
+	void finish(Peer& p, bool accepted, bool discarded, std::vector<std::uint8_t> extra) {
+		Receipt r{MessageId{self, p.queue.front().seq}, p.uid, accepted, discarded, std::move(extra)};
 		p.queue.pop_front();
 		push_event(std::move(r));
 	}
@@ -598,19 +631,22 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 			}
 
 			std::uint8_t verdict = 0;
+			std::vector<std::uint8_t> extra;
 			if (!ec) {
 				const auto budget = cfg.ack_timeout + std::chrono::milliseconds(msg.frame.size() * 1000 / cfg.min_throughput);
 				ec = co_await await_with_timeout(write_all(sock, msg.frame), budget);
 			}
 			if (!ec) {
 				std::vector<std::uint8_t> body;
-				ec = co_await await_with_timeout(read_frame(sock, body, 64), cfg.ack_timeout);
+				ec = co_await await_with_timeout(read_frame(sock, body, 1 + 8 + 1 + Delivery::maxExtraData), cfg.ack_timeout);
 				if (!ec) {
 					Reader r(body);
 					const auto kind = r.u8();
 					const auto seq = r.u64();
 					verdict = r.u8();
-					if (!r.ok() || kind != tcp_resp || seq != msg.seq || verdict > static_cast<std::uint8_t>(Delivery::Result::REJECT_THROTTLE))
+					const auto rest = r.rest();
+					extra.assign(rest.begin(), rest.end());
+					if (!r.ok() || kind != tcp_resp || seq != msg.seq || verdict > static_cast<std::uint8_t>(Delivery::Result::REJECT_DISCARD))
 						ec = asio::error::make_error_code(asio::error::invalid_argument);
 				}
 			}
@@ -625,16 +661,20 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 
 			switch (static_cast<Delivery::Result>(verdict)) {
 			case Delivery::Result::ACCEPT_ACK:
-				finish(*p, true);
+				finish(*p, true, false, std::move(extra));
 				nacks = throttles = 0;
 				break;
 			case Delivery::Result::REJECT_NACK:
 				if (cfg.max_nack_retries && ++nacks > cfg.max_nack_retries) {
-					finish(*p, false);
+					finish(*p, false, false, std::move(extra));
 					nacks = throttles = 0;
 				} else {
 					co_await sleep_for(backoff(nacks));
 				}
+				break;
+			case Delivery::Result::REJECT_DISCARD:
+				finish(*p, false, true, std::move(extra));
+				nacks = throttles = 0;
 				break;
 			default:  // REJECT_THROTTLE
 				co_await sleep_for(backoff(++throttles + 2));
@@ -684,7 +724,9 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 		Inbound& in = inbound[from];
 		if (in.has_acked && seq <= in.last_acked) {
 			// Our ACK got lost and the sender retried. Re-ACK, don't deliver twice.
-			s->send(make_resp_frame(seq, Delivery::Result::ACCEPT_ACK));
+			std::span<const std::uint8_t> extra;
+			if (seq == in.last_acked) extra = in.last_extra;
+			s->send(make_resp_frame(seq, Delivery::Result::ACCEPT_ACK, extra));
 			return true;
 		}
 		if (!in.pending.insert(seq).second) return true;  // retry of something the app is still looking at
@@ -694,26 +736,29 @@ struct NetworkManager::Impl : std::enable_shared_from_this<Impl> {
 		std::weak_ptr<Session> weak_session = s;
 		// Delivery may be answered from anywhere
 		Delivery d(id, type, std::vector<std::uint8_t>(payload.begin(), payload.end()),
-			[weak_self, weak_session, id](Delivery::Result res) {
+			[weak_self, weak_session, id](Delivery::Result res, std::vector<std::uint8_t> extra) {
 				auto impl = weak_self.lock();
 				if (!impl) return;
-				asio::post(impl->io, [weak_self, weak_session, id, res] {
-					if (auto im = weak_self.lock()) im->handle_reply(weak_session, id, res);
+				asio::post(impl->io, [weak_self, weak_session, id, res, extra = std::move(extra)] {
+					if (auto im = weak_self.lock()) im->handle_reply(weak_session, id, res, extra);
 				});
 			});
 		push_event(std::move(d));
 		return true;
 	}
 
-	void handle_reply(const std::weak_ptr<Session>& ws, const MessageId& id, Delivery::Result res) {
+	void handle_reply(const std::weak_ptr<Session>& ws, const MessageId& id, Delivery::Result res, const std::vector<std::uint8_t>& extra) {
 		Inbound& in = inbound[id.sender];
 		in.pending.erase(id.sequence);
 		if (res == Delivery::Result::SILENT) return;
 		if (res == Delivery::Result::ACCEPT_ACK) {
-			in.last_acked = in.has_acked ? std::max(in.last_acked, id.sequence) : id.sequence;
+			if (!in.has_acked || id.sequence >= in.last_acked) {
+				in.last_acked = id.sequence;
+				in.last_extra = extra;
+			}
 			in.has_acked = true;
 		}
-		if (auto s = ws.lock()) s->send(make_resp_frame(id.sequence, res));
+		if (auto s = ws.lock()) s->send(make_resp_frame(id.sequence, res, extra));
 		// if the connection is gone the sender retries; for ACKs the retry is answered from last_acked
 	}	
 	
@@ -805,6 +850,19 @@ void NetworkManager::on_datagram(std::function<void(const Datagram&)> h) {
 	impl_ptr->on_dgram = std::move(h);
 }
 
+void NetworkManager::on_discovered(std::function<void(const Discovered&)> h) {
+	std::lock_guard lk(impl_ptr->ev_mu);
+	impl_ptr->on_found = std::move(h);
+}
+
+void NetworkManager::discover(const std::string& broadcast_ipv4, std::uint16_t port) {
+	Impl& s = *impl_ptr;
+	std::error_code ec;
+	const auto addr = asio::ip::make_address_v4(broadcast_ipv4, ec);
+	if (ec) return;
+	s.post_packet({addr, port ? port : s.cfg.port}, s.discovery_packet(udp_discover));
+}
+
 void NetworkManager::poll_impl(std::chrono::nanoseconds wait) {
 	Impl& s = *impl_ptr;
 	std::unique_lock lk(s.ev_mu);
@@ -845,6 +903,12 @@ void NetworkManager::poll_impl(std::chrono::nanoseconds wait) {
 				if (!h) continue;
 				lk.unlock();
 				h(*g);
+				lk.lock();
+			} else if (auto* f = std::get_if<Discovered>(&ev)) {
+				auto h = s.on_found;
+				if (!h) continue;
+				lk.unlock();
+				h(*f);
 				lk.lock();
 			}
 		}

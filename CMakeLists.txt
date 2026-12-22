@@ -19,6 +19,8 @@ endif()
 qt_add_executable(ZeroTrust
     src/main.cpp
 	src/NetworkManager.cpp
+	src/SecureChannel.cpp
+	src/Crypto.cpp
 )
 target_include_directories(ZeroTrust PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 add_subdirectory(qml)
@@ -28,6 +30,8 @@ add_library(asiolib INTERFACE)
 target_include_directories(asiolib INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/external/asio/asio/include")
 target_compile_definitions(asiolib INTERFACE ASIO_STANDALONE)
 target_link_libraries(asiolib INTERFACE Threads::Threads)
+
+find_package(Botan 3.6.0 REQUIRED)
 
 if (WIN32)
 	target_link_libraries(asiolib INTERFACE ws2_32 mswsock)
@@ -43,3 +47,15 @@ target_link_libraries(ZeroTrust
 )
 
 target_link_libraries(ZeroTrust PRIVATE asiolib)
+target_link_libraries(ZeroTrust PRIVATE botan::botan)
+
+add_executable(nettest
+    tests/nettest.cpp
+	src/NetworkManager.cpp
+	src/SecureChannel.cpp
+	src/Crypto.cpp
+)
+target_include_directories(nettest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(nettest PRIVATE botan::botan)
+target_link_libraries(nettest PRIVATE asiolib)
+

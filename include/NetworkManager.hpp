@@ -8,6 +8,10 @@
 #include <span>
 #include <optional>
 #include <chrono>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 using UID = std::array<std::uint8_t, 32>;
 using MulticastId = std::uint16_t;
@@ -22,6 +26,8 @@ typedef struct Receipt {
 	MessageId id;
 	UID to;
 	bool accepted;
+	bool discarded;
+	std::vector<std::uint8_t> extra_data;
 } Receipt;
 
 typedef struct Datagram {
@@ -31,16 +37,26 @@ typedef struct Datagram {
 	std::vector<std::uint8_t> data;
 } Datagram;
 
+// Device that answered discovered() or probed us, not authenticated
+typedef struct Discovered {
+	UID uid;
+	std::string ipv4;
+	std::uint16_t port;
+	std::string name;
+} Discovered;
+
 // One received message
 class Delivery {
 public:
 	enum class Result {
-		ACCEPT_ACK,
-		REJECT_NACK,
-		REJECT_THROTTLE,
+		ACCEPT_ACK, // send ACK, all is well
+		REJECT_NACK, // send NACK, "I didn't catch that, retry"
+		REJECT_THROTTLE, // "slow down, I'm busy"
+		REJECT_DISCARD, // "don't send that again"
 		SILENT
 	};
-	using ReplyFunc = std::function<void(Result)>;
+	using ReplyFunc = std::function<void(Result, std::vector<std::uint8_t>)>;
+	static constexpr std::size_t maxExtraData = 256;
 
 	Delivery(MessageId id, std::uint16_t type, std::vector<std::uint8_t> data, ReplyFunc reply)
 		: id_(id), type_(type), data_(std::move(data)), reply_(std::move(reply)) {}
@@ -63,15 +79,20 @@ public:
 	std::uint16_t type() const { return type_; }
 	const std::vector<std::uint8_t>& data() const { return data_; }
 
-	void ack() { answer(Result::ACCEPT_ACK); }
-	void nack() { answer(Result::REJECT_NACK); }
-	void throttle() { answer(Result::REJECT_THROTTLE); }
+	// Each answer may carry up to maxExtraData extra bytes. Up to application to interpret.
+	using Data = std::vector<std::uint8_t>;
+
+	void ack(Data extra = {}) { answer(Result::ACCEPT_ACK, std::move(extra)); }
+	void nack(Data extra = {}) { answer(Result::REJECT_NACK, std::move(extra)); }
+	void throttle(Data extra = {}) { answer(Result::REJECT_THROTTLE, std::move(extra)); }
+	void discard(Data extra = {}) { answer(Result::REJECT_DISCARD, std::move(extra)); }
 	void silent() { answer(Result::SILENT); }
 
 private:
-	void answer(Result r) {
+	void answer(Result r, std::vector<std::uint8_t> extra = {}) {
+		if (extra.size() > maxExtraData) throw std::length_error("reply data too long");
 		// make sure it's nullptr while even the first answer() runs
-		if (ReplyFunc reply = std::exchange(reply_, nullptr)) reply(r);
+		if (ReplyFunc reply = std::exchange(reply_, nullptr)) reply(r, std::move(extra));
 	}
 
 	MessageId id_;
@@ -87,6 +108,8 @@ public:
 
 	struct Config {
 		UID self{}; // all zero = generate a random UID
+		std::string name; // shown on discovery
+		bool discoverable = true;
 		std::string bind_address = "0.0.0.0"; // IPv4 only
 		std::uint16_t port = 47800; // used for BOTH udp and tcp; 0 = pick any
 		bool reuse_address = false; // SO_REUSEADDR on the udp socket
@@ -125,10 +148,14 @@ public:
 	void on_message(std::function<void(Delivery)> handler);
 	void on_receipt(std::function<void(const Receipt&)> handler);
 	void on_datagram(std::function<void(const Datagram&)> handler);
+	void on_discovered(std::function<void(const Discovered&)> handler);
 
 	// Run handlers, waits up to "wait" if there are none
 	template <class Rep = std::chrono::milliseconds::rep, class Period = std::milli>
 	void poll(std::chrono::duration<Rep, Period> wait = std::chrono::milliseconds{0});
+
+	// Broadcast a probe; replies arrive through on_discovered
+	void discover(const std::string& broadcast_ipv4 = "255.255.255.255", std::uint16_t port = 0); // 0 is our port by default
 
 	const UID& self() const;
 	std::uint16_t port() const; 
