@@ -22,6 +22,14 @@ const deliverables = [
     }
 ];
 
+const demos = [
+    {
+        title: "Interim Demo Presentation",
+        date: "2026-12-22",
+        path: "demos/ZeroTrust_Interim.pdf"
+    }
+];
+
 function fileName(path) {
     return path.split("?")[0].split("/").pop();
 }
@@ -36,7 +44,7 @@ function fileExtension(path) {
     return match ? match[1] : "file";
 }
 
-function createDeliverableCard(item) {
+function createFileCard(item, { showPreview = false } = {}) {
     const card = document.createElement("div");
     card.className = "card deliverable-card";
     card.innerHTML = `
@@ -49,10 +57,16 @@ function createDeliverableCard(item) {
                 <span class="file-name">${fileName(item.path)}</span>
                 <span class="file-type">(.${fileExtension(item.path)})</span>
             </div>
+            ${showPreview ? `<a href="${item.path}" class="download-btn" target="_blank" rel="noopener">View PDF</a>` : ""}
             <a href="${item.path}" class="download-btn" download>Download File</a>
         </div>`;
     return card;
 }
 
-const container = document.getElementById("deliverables");
-deliverables.forEach(item => container.appendChild(createDeliverableCard(item)));
+function renderFileCards(containerId, items, options) {
+    const container = document.getElementById(containerId);
+    items.forEach(item => container.appendChild(createFileCard(item, options)));
+}
+
+renderFileCards("deliverables", deliverables);
+renderFileCards("demos", demos, { showPreview: true });

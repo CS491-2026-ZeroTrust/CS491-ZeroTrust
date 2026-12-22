@@ -231,6 +231,10 @@ body {
     transition: background-color 0.2s ease;
 }
 
+.download-btn + .download-btn {
+    margin-top: 12px;
+}
+
 .download-btn:hover {
     background-color: #886CA4;
 }
